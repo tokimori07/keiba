@@ -1594,6 +1594,8 @@
       const cols = [['n', '◎の数'], ['winRate', '◎勝率'], ['top3Rate', '◎3着内'], ['winRoi', '◎単回収'], ['placeRoi', '◎複回収'], ['anaRate', '人気薄◎の3着内'], ['markTop3', '印の3着内']];
       const v = (x, k) => (x[k] == null ? '-' : k === 'n' ? x.n : pct(x[k], 0));
       const cls = (x, k) => ((k === 'winRoi' || k === 'placeRoi') && x[k] >= 1 ? 'pos' : '');
+      const dup = {}; r.pros.forEach((x) => { dup[x.name] = (dup[x.name] || 0) + 1; });
+      r.pros.forEach((x) => { if (dup[x.name] > 1) x.name = `${x.name}（ID ${x.id}）`; });  // 同じ名前の別の予想家（例: 本紙）を見分ける
       const rows = r.pros.filter((x) => x.n >= o.min).sort((a, b) => (b[o.sort] ?? -1) - (a[o.sort] ?? -1));
       const ref = (label, x, c) => (x.n ? `<tr class="pr-ref ${c}"><td>${label}</td>${cols.map(([k]) => `<td class="num ${cls(x, k)}">${v(x, k)}</td>`).join('')}</tr>` : '');
       box.innerHTML = head + `
@@ -1604,7 +1606,8 @@
           ${rows.map((x, i) => `<tr><td>${i < 3 ? ['🥇', '🥈', '🥉'][i] + ' ' : ''}${esc(x.name)}</td>${cols.map(([k]) => `<td class="num ${cls(x, k)}">${v(x, k)}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="8" class="empty">◎が${o.min}回以上の予想家はいません</td></tr>`}
         </tbody></table></div>
         <h3 style="margin-top:14px">レースごとの印と結果</h3>
-        <div class="pr-races">${races.sort((a, b) => (b.date || '').localeCompare(a.date || '')).map((race) => raceHtml(race, o.open === race.race_id)).join('')}</div>`;
+        <div class="pr-races">${races.sort((a, b) => (b.date || '').localeCompare(a.date || '')).slice(0, o.all ? 999 : 10).map((race) => raceHtml(race, o.open === race.race_id)).join('')}</div>
+        ${races.length > 10 ? `<button class="btn small ghost" data-prall="1" style="margin-top:6px">${o.all ? '最新10レースだけ表示' : `すべて表示（${races.length}レース）`}</button>` : ''}`;
     }
     function raceHtml(race, open) {
       const c = PR.consensus(race);
@@ -1628,12 +1631,13 @@
     function init() {
       const box = $('pr-body'); if (!box) return;
       box.addEventListener('click', (e) => {
-        const t = e.target.closest('[data-prg],[data-prs],[data-pro],#pr-collect'); if (!t) return;
+        const t = e.target.closest('[data-prg],[data-prs],[data-pro],[data-prall],#pr-collect'); if (!t) return;
         const o = opt();
         if (t.id === 'pr-collect') return collect();
         if (t.dataset.prg) o.grade = t.dataset.prg;
         else if (t.dataset.prs) o.sort = t.dataset.prs;
         else if (t.dataset.pro) o.open = o.open === t.dataset.pro ? '' : t.dataset.pro;
+        else if (t.dataset.prall) o.all = !o.all;
         save(); render();
       });
       box.addEventListener('change', (e) => { if (e.target.id === 'pr-min') { opt().min = Number(e.target.value); save(); render(); } });
