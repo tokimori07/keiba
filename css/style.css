@@ -518,3 +518,21 @@ tr.runs > td { background: var(--surface-2); padding: 6px 8px 10px; }
 .tl-hist h4 small { font-weight: 400; color: var(--muted); }
 .mini-seg { margin-left: auto; }
 .mini-seg button { font-size: 11px; padding: 3px 8px; }
+
+/* ---- 予想家ランキング ---- */
+.link-chip { text-decoration: none; color: inherit; background: #ffffff26 !important; }
+.pr-ctrl { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+.pr-ctrl .pr-min { flex-direction: row; align-items: center; gap: 4px; margin: 0; }
+.pr-table th.sortable { cursor: pointer; } .pr-table th.sortable.on { color: var(--accent); }
+.pr-table tr.pr-ref td { background: var(--surface-2); }
+.pr-table tr.pr-ref.me td { background: var(--accent-soft); font-weight: 600; }
+.pr-races { display: grid; gap: 6px; }
+.pr-race { border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+.pr-race-head { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; padding: 7px 10px; cursor: pointer; font-size: 13px; }
+.pr-race-head .hint { margin: 0; }
+.pr-toggle { margin-left: auto; color: var(--muted); font-size: 11px; }
+.pr-matrix th.pr-name { font-size: 10px; writing-mode: vertical-rl; padding: 4px 2px; max-height: 70px; }
+.pr-matrix td.pr-mk { text-align: center; padding: 2px; color: var(--muted); }
+.pr-matrix td.pr-mk.hon { color: var(--hot); font-weight: 900; }
+.pr-matrix tr.p1 td:first-child, .pr-matrix tr.p1 td:nth-child(2) { color: #b8860b; font-weight: 700; }
+.pr-matrix tr.p2 td:first-child, .pr-matrix tr.p3 td:first-child { font-weight: 700; }

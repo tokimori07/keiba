@@ -692,3 +692,38 @@ class JockeyStats:
                 "winRate": x["wins"] / x["rides"] if x["rides"] else None,
                 "top3Rate": x["top3"] / x["rides"] if x["rides"] else None,
                 "rate": round(r, 4), "stars": stars if x["rides"] >= 10 else None}
+
+
+# ---------------------------------------------------------------------------
+# 予想家の印（netkeiba「予想・印」。レース後に公開されるもの）
+# ---------------------------------------------------------------------------
+PRO_MARKS = {"1": "◎", "2": "○", "3": "▲", "4": "△", "5": "☆"}
+
+
+def parse_pro_marks(api_json, mark_page_html):
+    """
+    api_get_pro_yoso_list_v2 の結果と mark_list.html から、予想家ごとの印を馬番で返す
+    印の番号(seq)は馬ごとの通し番号で、mark_list.html のテンプレートの並び（＝馬番順）で馬番に直す
+    """
+    data = (api_json or {}).get("data") or {}
+    base = data.get("base_info") or {}
+    if base.get("is_payback") != "1":
+        return {"final": False, "pros": []}
+    tpl = re.search(r'id="YosoShirushiTemplate"(.*?)</dl>', mark_page_html or "", re.S)
+    seqs = re.findall(r'class="Mark_Pro mark_(\d+)"', tpl.group(1) if tpl else mark_page_html or "")
+    order = []
+    for x in seqs:  # 最初の1頭分の並び（重複したら終わり）
+        if x in order:
+            break
+        order.append(x)
+    to_no = {seq: i + 1 for i, seq in enumerate(order)}
+    pros = []
+    for it in data.get("ary_item") or []:
+        marks = {}
+        for seq, m in (it.get("mark") or {}).items():
+            if seq in to_no and str(m) in PRO_MARKS:
+                marks[to_no[seq]] = PRO_MARKS[str(m)]
+        if marks:
+            pros.append({"id": str(it.get("yosoka_id") or ""), "name": strip_tags(re.sub(r"<br\s*/?>", "", it.get("yosoka_name") or "")),
+                         "marks": marks})
+    return {"final": True, "pros": pros}

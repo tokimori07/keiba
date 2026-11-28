@@ -5,6 +5,7 @@
   const S = window.KeibaStats;
   const RV = window.KeibaReview;
   const PC = window.KeibaPace;
+  const PR = window.KeibaPros;
 
   const VENUES = ['東京', '中山', '京都', '阪神', '中京', '新潟', '福島', '小倉', '札幌', '函館', '地方', '海外'];
   const BET_TYPES = ['単勝', '複勝', '枠連', '馬連', 'ワイド', '馬単', '3連複', '3連単', 'WIN5'];
@@ -300,6 +301,7 @@
     } else if (info.length) {
       chips.push('<span class="chip muted">過去10年の傾向を読み込み中…</span>');
     }
+    if (d().raceId) chips.push(`<a class="chip link-chip" href="https://race.netkeiba.com/yoso/mark_list.html?race_id=${esc(d().raceId)}" target="_blank" rel="noopener">📰 netkeibaの予想・印を見る</a>`);
     $('r-chips').innerHTML = chips.join('');
   }
 
@@ -620,6 +622,8 @@
         const r = await apiGet(`/api/payout?race_id=${p.raceId}`);
         if (!r.final) continue;
         p.result = RV.resultFromPayouts(r.payouts);
+        apiGet(`/api/pros/add?race_id=${p.raceId}&date=${encodeURIComponent(p.date || '')}&name=${encodeURIComponent(p.name || '')}&grade=${encodeURIComponent(p.grade || '')}&venue=${encodeURIComponent(p.venue || '')}`)
+          .then(() => Pros.load()).catch(() => {});
         try {
           const fin = await apiGet(`/api/finalodds?race_id=${p.raceId}&type=win`);
           if (fin.status === 'result') p.final = Object.fromEntries((fin.horses || []).filter((h) => h.odds).map((h) => [h.no, h.odds]));
@@ -1551,7 +1555,95 @@
   // =====================================================
   // オッズ自動取得（server.py 経由）
   // =====================================================
+
+  // ---------- 予想家ランキング（振り返りタブ）----------
+  const Pros = (() => {
+    let data = {}, job = null, timer = null;
+    const opt = () => (state.prosView = state.prosView || { grade: 'all', min: 5, sort: 'winRoi', open: '' });
+    async function load() {
+      if (!online()) return;
+      try { const r = await apiGet('/api/pros'); data = r.races || {}; job = r.job; render(); } catch (e) { /* サーバーなし */ }
+    }
+    async function collect() {
+      const to = new Date(), from = new Date(); from.setFullYear(from.getFullYear() - 1);
+      const f = (x) => x.toISOString().slice(0, 10).replace(/-/g, '');
+      try { job = await apiGet(`/api/pros/collect?from=${f(from)}&to=${f(to)}`); } catch (e) { toast(e.message); return; }
+      render(); poll();
+    }
+    function poll() {
+      clearTimeout(timer);
+      timer = setTimeout(async () => { await load(); if (job && job.status === 'running') poll(); }, 3000);
+    }
+    function render() {
+      const box = $('pr-body'); if (!box) return;
+      const o = opt();
+      const races = Object.values(data);
+      const mine = Object.fromEntries(Object.values(state.preds || {}).map((p) => [p.raceId, (p.horses.find((h) => h.mark === '◎') || {}).no]).filter(([, no]) => no));
+      const r = PR.rank(races, { grade: o.grade, mine });
+      const running = job && job.status === 'running';
+      const head = `<div class="pr-ctrl">
+          <span class="seg">${[['all', '全重賞'], ['G1', 'G1'], ['G2', 'G2'], ['G3', 'G3']].map(([k, l]) => `<button data-prg="${k}" class="${o.grade === k ? 'on' : ''}">${l}</button>`).join('')}</span>
+          <label class="pr-min">◎の数 <select id="pr-min">${[1, 3, 5, 10, 20].map((v) => `<option value="${v}" ${o.min === v ? 'selected' : ''}>${v}以上</option>`).join('')}</select></label>
+          <button class="btn small" id="pr-collect" ${running ? 'disabled' : ''}>${running ? `集計中… ${job.done}/${job.total}` : '過去1年の重賞から集める'}</button>
+        </div>
+        ${running ? `<div class="progress"><div class="bar"><span style="width:${job.total ? (job.done / job.total) * 100 : 0}%"></span></div><p class="hint">${esc(job.message || '')}（1レース数秒。途中で閉じても続きます）</p></div>` : ''}`;
+      if (!races.length) {
+        box.innerHTML = head + '<p class="empty">まだデータがありません。「過去1年の重賞から集める」を押すと、レース後に公開された予想家の印と結果を集めます（初回は10分ほど）。予想したレースは答え合わせのときに自動で追加されます。</p>';
+        return;
+      }
+      const cols = [['n', '◎の数'], ['winRate', '◎勝率'], ['top3Rate', '◎3着内'], ['winRoi', '◎単回収'], ['placeRoi', '◎複回収'], ['anaRate', '人気薄◎の3着内'], ['markTop3', '印の3着内']];
+      const v = (x, k) => (x[k] == null ? '-' : k === 'n' ? x.n : pct(x[k], 0));
+      const cls = (x, k) => ((k === 'winRoi' || k === 'placeRoi') && x[k] >= 1 ? 'pos' : '');
+      const rows = r.pros.filter((x) => x.n >= o.min).sort((a, b) => (b[o.sort] ?? -1) - (a[o.sort] ?? -1));
+      const ref = (label, x, c) => (x.n ? `<tr class="pr-ref ${c}"><td>${label}</td>${cols.map(([k]) => `<td class="num ${cls(x, k)}">${v(x, k)}</td>`).join('')}</tr>` : '');
+      box.innerHTML = head + `
+        <p class="hint">集めた重賞 ${r.races}レース（${o.grade === 'all' ? '全重賞' : o.grade}）。列の見出しで並べ替え。「人気薄◎」は5番人気以下に打った◎。単回収が100%を超える予想家は、◎を単勝で買い続けていれば黒字だった人です。</p>
+        <div class="table-wrap"><table class="mini pr-table"><thead><tr><th>予想家</th>${cols.map(([k, l]) => `<th class="num sortable ${o.sort === k ? 'on' : ''}" data-prs="${k}">${l}${o.sort === k ? ' ▼' : ''}</th>`).join('')}</tr></thead>
+        <tbody>
+          ${ref('🧑 あなたの◎', r.mine, 'me')}${ref('👥 みんなの本命（◎最多）', r.consensus, '')}${ref('⭐ 1番人気', r.fav, '')}
+          ${rows.map((x, i) => `<tr><td>${i < 3 ? ['🥇', '🥈', '🥉'][i] + ' ' : ''}${esc(x.name)}</td>${cols.map(([k]) => `<td class="num ${cls(x, k)}">${v(x, k)}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="8" class="empty">◎が${o.min}回以上の予想家はいません</td></tr>`}
+        </tbody></table></div>
+        <h3 style="margin-top:14px">レースごとの印と結果</h3>
+        <div class="pr-races">${races.sort((a, b) => (b.date || '').localeCompare(a.date || '')).map((race) => raceHtml(race, o.open === race.race_id)).join('')}</div>`;
+    }
+    function raceHtml(race, open) {
+      const c = PR.consensus(race);
+      const hs = race.horses || {};
+      const win = Object.keys(hs).find((no) => hs[no].place === 1);
+      const head = `<div class="pr-race-head" data-pro="${esc(race.race_id)}"><span class="rg-date">${esc(race.date || '')}</span>
+        ${race.grade ? `<span class="grade-chip ${esc(race.grade.toLowerCase())}">${esc(race.grade)}</span>` : ''}<b>${esc(race.name || '')}</b>
+        <span class="hint">勝ち馬 ${win ? `${win} ${esc(hs[win].name || '')}（${hs[win].pop}人気）` : '-'}・◎最多 ${c ? `${c.no}（${c.count}人・${hs[c.no] ? hs[c.no].place + '着' : '-'}）` : '-'}</span>
+        <span class="pr-toggle">${open ? '▲' : '▼'}</span></div>`;
+      if (!open) return `<div class="pr-race">${head}</div>`;
+      const nos = Object.keys(hs).map(Number).sort((a, b) => hs[a].place - hs[b].place);
+      const mark = (p, no) => p.marks[no] || '';
+      return `<div class="pr-race open">${head}<div class="table-wrap"><table class="mini pr-matrix"><thead><tr><th>着</th><th>馬</th><th class="num">人気</th>
+        ${race.pros.map((p) => `<th class="pr-name">${esc(p.name)}</th>`).join('')}<th class="num">◎</th></tr></thead><tbody>
+        ${nos.map((no) => {
+          const h = hs[no]; const dbl = race.pros.filter((p) => p.marks[no] === '◎').length;
+          return `<tr class="${h.place <= 3 ? 'p' + h.place : ''}"><td>${h.place}</td><td>${no} ${esc(h.name || '')}</td><td class="num">${h.pop ?? '-'}</td>
+            ${race.pros.map((p) => `<td class="pr-mk ${mark(p, no) === '◎' ? 'hon' : ''}">${mark(p, no)}</td>`).join('')}<td class="num">${dbl || ''}</td></tr>`;
+        }).join('')}</tbody></table></div></div>`;
+    }
+    function init() {
+      const box = $('pr-body'); if (!box) return;
+      box.addEventListener('click', (e) => {
+        const t = e.target.closest('[data-prg],[data-prs],[data-pro],#pr-collect'); if (!t) return;
+        const o = opt();
+        if (t.id === 'pr-collect') return collect();
+        if (t.dataset.prg) o.grade = t.dataset.prg;
+        else if (t.dataset.prs) o.sort = t.dataset.prs;
+        else if (t.dataset.pro) o.open = o.open === t.dataset.pro ? '' : t.dataset.pro;
+        save(); render();
+      });
+      box.addEventListener('change', (e) => { if (e.target.id === 'pr-min') { opt().min = Number(e.target.value); save(); render(); } });
+      load().then(() => { if (job && job.status === 'running') poll(); });
+    }
+    return { init, load, render };
+  })();
+
   function initReview() {
+    Pros.init();
     $('rv-settle').addEventListener('click', () => settlePreds(false));
     $('rv-body').addEventListener('click', (e) => {
       const id = e.target.dataset.del; if (!id) return;

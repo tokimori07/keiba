@@ -44,7 +44,7 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 # クラウドで動かすとき: KEIBA_CLOUD=1、データ（記録・保存ページ・学習結果）は KEIBA_DATA_DIR（永続ディスク）に置く
 CLOUD = os.environ.get("KEIBA_CLOUD") == "1"
 DATA_ROOT = os.environ.get("KEIBA_DATA_DIR") or ROOT
-APP_VERSION = "2026.11.28-c"
+APP_VERSION = "2026.11.28-d"
 
 # ---- アプリ内の更新（GitHubの公開リポジトリから最新版を取得）----
 UPDATE_REPO = "tokimori07/keiba"
@@ -144,6 +144,78 @@ def push_to_cloud(link, state, model):
     if model:
         call("/api/model", model)
     return {"ok": True, "bets": sent, "model": bool(model)}
+
+
+class ProsStore:
+    """予想家の印と結果（重賞）。.cache/pros.json に貯めて、ランキングの材料にする"""
+
+    def __init__(self, root):
+        self.path = os.path.join(root, ".cache", "pros.json")
+        self.lock = threading.Lock()
+        self.job = {"status": "idle"}
+
+    def all(self):
+        try:
+            with open(self.path, encoding="utf-8") as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            return {}
+
+    def add(self, provider, race_id, meta):
+        if race_id in self.all():
+            return True
+        marks = provider.pro_marks(race_id)
+        if not marks.get("final") or not marks.get("pros"):
+            return False
+        res = provider.result(race_id)
+        horses = {}
+        for r in res["rows"]:
+            if r.get("no") and r.get("place") is not None:
+                horses[r["no"]] = {"place": r["place"], "pop": r.get("pop"), "odds": r.get("odds"), "name": r.get("name", "")}
+        tan = res.get("payout", {}).get("Tansho")
+        for no, h in horses.items():
+            h["winPay"] = tan if h["place"] == 1 and tan else 0
+            h["placePay"] = res.get("fukusho", {}).get(no, 0)
+        with self.lock:
+            data = self.all()
+            data[race_id] = {**meta, "race_id": race_id, "horses": horses, "pros": marks["pros"]}
+            os.makedirs(os.path.dirname(self.path), exist_ok=True)
+            with open(self.path + ".tmp", "w", encoding="utf-8") as f:
+                json.dump(data, f, ensure_ascii=False)
+            os.replace(self.path + ".tmp", self.path)
+        return True
+
+    def collect(self, provider, d_from, d_to):
+        """期間内の重賞を集める（別スレッド）"""
+        if self.job.get("status") == "running":
+            raise ValueError("既に集めています")
+        self.job = {"status": "running", "done": 0, "total": 0, "added": 0, "message": "重賞を探しています"}
+
+        def run():
+            try:
+                targets = []
+                for d in B.race_dates(d_from, d_to):
+                    try:
+                        for r in provider.races(d.strftime("%Y%m%d")):
+                            if r.get("grade") in ("G1", "G2", "G3"):
+                                targets.append((d, r))
+                    except Exception:
+                        continue
+                self.job.update(total=len(targets))
+                for i, (d, r) in enumerate(targets):
+                    self.job.update(done=i, message=f"{d.isoformat()} {r['name']}")
+                    try:
+                        if self.add(provider, r["race_id"], {"date": d.isoformat(), "name": r["name"], "grade": r["grade"],
+                                                             "venue": r.get("venue", ""), "course": r.get("course", "")}):
+                            self.job["added"] += 1
+                    except Exception:
+                        continue
+                self.job.update(status="done", done=len(targets), message="完了")
+            except Exception as e:
+                self.job.update(status="error", message=str(e))
+
+        threading.Thread(target=run, daemon=True).start()
+        return self.job
 
 
 class StateStore:
@@ -391,6 +463,23 @@ class NetkeibaProvider:
             return json.loads(cached)
         r = self.odds(race_id, kind)
         if r.get("status") == "result":
+            os.makedirs(self.CACHE_DIR, exist_ok=True)
+            with gzip.open(base + ".html.gz", "wt", encoding="utf-8") as f:
+                f.write(json.dumps(r, ensure_ascii=False))
+        return r
+
+    # ---- 予想家の印（レース後に公開されたものだけ。確定したら保存）----
+    def pro_marks(self, race_id):
+        base = os.path.join(self.CACHE_DIR, hashlib.sha1(f"pro-marks:{race_id}".encode()).hexdigest())
+        cached = read_cache(base)
+        if cached:
+            return json.loads(cached)
+        api = json.loads(self._get(f"{self.BASE}/api/api_get_pro_yoso_list_v2.html?input=UTF-8&output=json&race_id={race_id}&ref_type=2", ttl=300))
+        if ((api.get("data") or {}).get("base_info") or {}).get("is_payback") != "1":
+            return {"final": False, "pros": []}  # レース前は公開されていない（会員向け）ので取らない
+        page = self._get(f"{self.BASE}/yoso/mark_list.html?race_id={race_id}", ttl=86400, persist=True)
+        r = A.parse_pro_marks(api, page)
+        if r["final"] and r["pros"]:
             os.makedirs(self.CACHE_DIR, exist_ok=True)
             with gzip.open(base + ".html.gz", "wt", encoding="utf-8") as f:
                 f.write(json.dumps(r, ensure_ascii=False))
@@ -700,6 +789,16 @@ def combos_from_payload(payload, kind, type_no):
 # モック（動作確認・デモ用）
 # ---------------------------------------------------------------------------
 class MockProvider:
+    def pro_marks(self, race_id):
+        rng = random.Random(race_id + "pro")
+        n = len(self._probs(race_id))
+        names = ["本紙", "山田", "鈴木", "AI指数", "佐藤", "高橋"]
+        pros = []
+        for k, nm in enumerate(names):
+            picks = rng.sample(range(1, n + 1), 5)
+            pros.append({"id": f"P{k}", "name": nm, "marks": dict(zip(picks, ["◎", "○", "▲", "△", "☆"]))})
+        return {"final": True, "pros": pros}
+
     def final_odds(self, race_id, kind):
         return {**self.odds(race_id, kind), "status": "result"}
 
@@ -935,6 +1034,7 @@ class BacktestJob:
 
 
 ODDS_LOG = OddsLog(DATA_ROOT)
+PROS = ProsStore(DATA_ROOT)
 
 
 def make_handler(provider):
@@ -942,6 +1042,7 @@ def make_handler(provider):
     updater = Updater()
     oddslog = ODDS_LOG
     states = StateStore(DATA_ROOT)
+    pros = PROS
 
     class Handler(SimpleHTTPRequestHandler):
         def __init__(self, *a, **kw):
@@ -1057,6 +1158,22 @@ def make_handler(provider):
             try:
                 if url.path == "/api/state":
                     return self._json(200, states.get())
+                if url.path == "/api/pros":  # 予想家の印と結果（集めたもの全部）
+                    return self._json(200, {"races": pros.all(), "job": pros.job})
+                if url.path == "/api/pros/add":  # 1レース分（振り返りの答え合わせのときに）
+                    rid = q.get("race_id", "")
+                    parse_race_id(rid)
+                    ok = pros.add(provider, rid, {"date": q.get("date", ""), "name": q.get("name", ""), "grade": q.get("grade", ""),
+                                                  "venue": q.get("venue", "")})
+                    return self._json(200, {"ok": ok})
+                if url.path == "/api/pros/collect":
+                    try:
+                        d_from, d_to = A.parse_date(q["from"]), A.parse_date(q["to"])
+                    except (KeyError, ValueError):
+                        return self._json(400, {"error": "from/to は YYYYMMDD 形式"})
+                    if d_from > d_to or (d_to - d_from).days > 400:
+                        return self._json(400, {"error": "期間は1年以内で指定してください"})
+                    return self._json(200, pros.collect(provider, d_from, d_to))
                 if url.path == "/api/lan/info" and CLOUD:
                     host = self.headers.get("X-Forwarded-Host") or self.headers.get("Host", "")
                     proto = self.headers.get("X-Forwarded-Proto", "https")
