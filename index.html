@@ -13,17 +13,16 @@
   <title>競馬ノート</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&display=swap" />
-  <link rel="stylesheet" href="css/style.css?v=2026.11.29-a" />
+  <link rel="stylesheet" href="css/style.css?v=2026.11.29-b" />
 </head>
 <body>
   <header class="app-header">
-    <h1><span class="logo">◆</span>競馬ノート <small class="ver">v2026.11.29-a</small></h1>
+    <h1><span class="logo">◆</span>競馬ノート <small class="ver">v2026.11.29-b</small></h1>
     <button id="upd" class="upd hidden" title="最新版に更新"></button>
     <nav class="tabs" role="tablist">
       <button class="tab active" data-tab="predict">予想</button>
       <button class="tab" data-tab="log">馬券記録</button>
-      <button class="tab" data-tab="stats">成績分析</button>
-      <button class="tab" data-tab="review">振り返り</button>
+      <button class="tab" data-tab="stats">分析</button>
       <button class="tab" data-tab="backtest">検証</button>
       <button class="tab" data-tab="settings">設定</button>
     </nav>
@@ -55,10 +54,18 @@
         <div class="rb-chips" id="r-chips"></div>
       </div>
 
+      <!-- レースの中身の切り替え -->
+      <nav class="subtabs" id="p-views">
+        <button data-v="card" class="on"><span>🏇</span>出馬表</button>
+        <button data-v="pace"><span>📈</span>展開</button>
+        <button data-v="trend"><span>📚</span>過去10年</button>
+        <button data-v="buy"><span>🎯</span>買い目<b class="sub-badge" id="v-buy-badge"></b></button>
+      </nav>
+
       <div class="predict-layout">
-        <div class="predict-main">
+        <div class="predict-main" id="p-main" data-v="card">
           <!-- 出馬表 -->
-          <div class="card">
+          <div class="card" data-view="card">
             <div class="card-head">
               <h2>出馬表 <span class="sub" id="p-overround"></span></h2>
               <div class="btn-row">
@@ -68,9 +75,9 @@
             <div class="table-wrap">
               <table class="racecard">
                 <thead><tr>
-                  <th>枠番</th><th>馬名・近走</th><th>能力</th><th class="num">単勝</th>
-                  <th>推定勝率 <span class="legend"><i class="lg-mkt"></i>オッズ <i class="lg-me"></i>予想</span></th>
-                  <th class="num">期待値</th><th>印</th><th></th>
+                  <th class="c-ban">枠番</th><th class="c-name">馬名・近走</th><th class="c-abil">能力</th><th class="num c-odds">単勝</th>
+                  <th class="c-prob">推定勝率 <span class="legend"><i class="lg-mkt"></i>オッズ <i class="lg-me"></i>予想</span></th>
+                  <th class="num c-ev">期待値</th><th class="c-mark">印</th><th class="c-act"></th>
                 </tr></thead>
                 <tbody id="p-horses"></tbody>
               </table>
@@ -98,13 +105,16 @@
           </div>
 
           <!-- 展開予想 -->
-          <div class="card" id="pace-card">
+          <div class="card" id="pace-card" data-view="pace">
             <div class="card-head"><h2>展開予想</h2><div id="pace-gauge"></div></div>
             <div id="pace-body"><p class="hint">出走馬を取得すると、近走の位置取り・逃げた割合・タイム指数・上がりから、隊列とペース、直線での伸びを図で予想します。</p></div>
           </div>
 
+          <!-- 狙い別のおすすめ -->
+          <div class="card aim" id="s-aim" data-view="buy"></div>
+
           <!-- 組み合わせ -->
-          <div class="card">
+          <div class="card" data-view="buy">
             <div class="card-head">
               <h2>組み合わせ馬券</h2>
               <div class="btn-row"><div class="seg" id="p-combo-type"></div><div class="seg" id="p-combo-sort"><button data-s="p" class="on">的中率順</button><button data-s="ev">期待値順</button></div></div>
@@ -119,7 +129,7 @@
           </div>
 
           <!-- 傾向の詳細 -->
-          <div class="card" id="t-card">
+          <div class="card" id="t-card" data-view="trend">
             <div class="card-head">
               <h2>過去10年の傾向 <span class="sub" id="t-mode"></span></h2>
               <button id="t-load" class="btn">傾向を分析</button>
@@ -131,10 +141,8 @@
         <!-- サイド：予想のまとめ -->
         <aside class="predict-side">
           <div class="card summary" id="s-summary"><h2>予想のまとめ</h2><p class="hint">出走馬を取得すると、本命・妙味馬・おすすめの買い目が出ます。</p></div>
-          <div class="card aim" id="s-aim"></div>
-
-          <div class="card">
-            <h2>予想のしかた</h2>
+          <details class="card settings-card" id="p-settings">
+            <summary><h2>予想の設定</h2><span class="hint" id="p-method-now"></span></summary>
             <div class="seg wide" id="p-method">
               <button data-m="learned">学習モデル</button><button data-m="manual">自分の印</button>
             </div>
@@ -154,7 +162,7 @@
               <input type="range" id="p-minev" min="100" max="150" value="110" />
               <span class="hint">この値以上の馬券を「妙味あり」として表示</span>
             </label>
-          </div>
+          </details>
         </aside>
       </div>
     </section>
@@ -233,9 +241,15 @@
       </div>
     </section>
 
-    <!-- ================= 成績分析 ================= -->
+    <!-- ================= 分析（収支・答え合わせ・予想家） ================= -->
     <section id="tab-stats" class="panel">
-      <div class="card">
+      <nav class="subtabs" id="a-views">
+        <button data-v="money" class="on"><span>💰</span>収支</button>
+        <button data-v="review"><span>✅</span>予想の答え合わせ</button>
+        <button data-v="pros"><span>📰</span>予想家ランキング</button>
+      </nav>
+      <div id="a-main" data-v="money">
+      <div class="card" data-view="money">
         <div class="card-head">
           <h2>サマリー</h2>
           <select id="s-period">
@@ -247,11 +261,11 @@
         </div>
         <div class="kpis" id="s-kpis"></div>
       </div>
-      <div class="card">
+      <div class="card" data-view="money">
         <h2>累積収支</h2>
         <div id="s-chart" class="chart"></div>
       </div>
-      <div class="grid-2">
+      <div class="grid-2" data-view="money">
         <div class="card"><h2>券種別</h2><div id="s-type"></div></div>
         <div class="card"><h2>競馬場別</h2><div id="s-venue"></div></div>
         <div class="card"><h2>自信度別</h2><div id="s-conf"></div></div>
@@ -260,11 +274,8 @@
         <div class="card span-2"><h2>月別</h2><div id="s-month"></div></div>
         <div class="card span-2"><h2>オッズの見極め（CLV：購入時 vs 最終オッズ）</h2><div id="s-clv"></div></div>
       </div>
-    </section>
 
-    <!-- ================= 振り返り ================= -->
-    <section id="tab-review" class="panel">
-      <div class="card">
+      <div class="card" data-view="review">
         <div class="card-head">
           <h2>予想の振り返り</h2>
           <button class="btn small" id="rv-settle">結果を反映</button>
@@ -272,10 +283,11 @@
         <p class="hint">予想タブで取得した重賞は、その時点の印・推定勝率・オッズが自動で保存されます。レース後に結果と突き合わせ、自分の印がオッズに勝っているかを集計します。</p>
         <div id="rv-body"></div>
       </div>
-      <div class="card">
+      <div class="card" data-view="pros">
         <h2>📰 予想家ランキング</h2>
         <p class="hint">netkeibaの「予想・印」でレース後に公開される予想家の印を集め、◎の成績を比べます（レース前の印は会員向けのため集めません。レース前はバナーの「netkeibaの予想・印を見る」から確認）。</p>
         <div id="pr-body"></div>
+      </div>
       </div>
     </section>
 
@@ -353,12 +365,12 @@
 
   <div id="toast" class="toast"></div>
 
-  <script src="js/model.js?v=2026.11.29-a"></script>
-  <script src="js/stats.js?v=2026.11.29-a"></script>
-  <script src="js/pros.js?v=2026.11.29-a"></script>
-  <script src="js/pace.js?v=2026.11.29-a"></script>
-  <script src="js/review.js?v=2026.11.29-a"></script>
-  <script src="js/bets.js?v=2026.11.29-a"></script>
-  <script src="js/app.js?v=2026.11.29-a"></script>
+  <script src="js/model.js?v=2026.11.29-b"></script>
+  <script src="js/stats.js?v=2026.11.29-b"></script>
+  <script src="js/pros.js?v=2026.11.29-b"></script>
+  <script src="js/pace.js?v=2026.11.29-b"></script>
+  <script src="js/review.js?v=2026.11.29-b"></script>
+  <script src="js/bets.js?v=2026.11.29-b"></script>
+  <script src="js/app.js?v=2026.11.29-b"></script>
 </body>
 </html>

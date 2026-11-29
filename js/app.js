@@ -67,14 +67,37 @@
     el.innerHTML = (withBlank ? '<option value="">-</option>' : '') + items.map((v) => `<option>${esc(v)}</option>`).join('');
   }
 
+  // ---------- 画面の中の切り替え（予想: 出馬表/展開/過去10年/買い目、分析: 収支/答え合わせ/予想家）----------
+  function initSubtabs(navId, mainId, key, onShow) {
+    const nav = $(navId), main = $(mainId);
+    const show = (v) => {
+      main.dataset.v = v;
+      nav.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === v));
+      try { localStorage.setItem(key, v); } catch (e) { /* 無視 */ }
+      if (onShow) onShow(v);
+    };
+    nav.addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-v]'); if (!b) return;
+      show(b.dataset.v);
+      const top = main.getBoundingClientRect().top + window.scrollY - nav.offsetHeight - (document.querySelector('.app-header').offsetHeight || 0) - 6;
+      if (window.scrollY > top) window.scrollTo({ top, behavior: 'smooth' });
+    });
+    let saved = null; try { saved = localStorage.getItem(key); } catch (e) { /* 無視 */ }
+    if (saved && nav.querySelector(`[data-v="${saved}"]`)) show(saved);
+    return show;
+  }
+
+  // ヘッダーの高さ（切り替えボタンをその下に固定するため）
+  const setHdr = () => document.documentElement.style.setProperty('--hdr', document.querySelector('.app-header').offsetHeight + 'px');
+  setHdr(); window.addEventListener('resize', setHdr);
+
   // ---------- タブ ----------
   document.querySelectorAll('.tab').forEach((btn) => {
     btn.addEventListener('click', () => {
       document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b === btn));
       document.querySelectorAll('.panel').forEach((p) => p.classList.toggle('active', p.id === 'tab-' + btn.dataset.tab));
-      if (btn.dataset.tab === 'stats') renderStats();
+      if (btn.dataset.tab === 'stats') { renderStats(); renderReview(); settlePreds(true); }
       if (btn.dataset.tab === 'log') { renderLog(); autoSettle(true); }
-      if (btn.dataset.tab === 'review') { renderReview(); settlePreds(true); }
     });
   });
 
@@ -335,6 +358,7 @@
     const method = learned ? 'learned' : 'manual';
     document.querySelectorAll('#p-method button').forEach((b) => b.classList.toggle('on', b.dataset.m === method));
     $('p-manual-opts').classList.toggle('hidden', learned);
+    $('p-method-now').textContent = `${learned ? '学習モデル' : '自分の印'}・買いの基準 ${(d().minev / 100).toFixed(2)}`;
     $('p-method-hint').innerHTML = learned
       ? `過去データから学習したモデル（${esc(d().modelInfo.trainedAt || '')}まで・${d().modelInfo.races}レースで学習）で勝率を推定。印は表示用です。`
       : d().method !== 'manual'
@@ -483,7 +507,7 @@
     const head = `<h2>狙い別のおすすめ</h2>
       <div class="aim-tabs">${Object.entries(AIMS).map(([k, a]) => `<button data-aim="${k}" class="${k === aim ? 'on' : ''}"><span>${a.icon}</span>${a.label}</button>`).join('')}</div>
       <p class="aim-desc">${info.desc}</p>`;
-    if (!res) { box.innerHTML = head + '<p class="hint">出走馬を取得すると、狙いに合った買い目を出します。</p>'; return; }
+    if (!res) { box.innerHTML = head + '<p class="hint">出走馬を取得すると、狙いに合った買い目を出します。</p>'; $('v-buy-badge').textContent = ''; return; }
     const { list, anyReal } = aimCandidates(res, aim);
     const n = d().horses.length;
     const hinfo = d().horseInfo || {};
@@ -493,6 +517,7 @@
     const ret = list.reduce((a, c) => a + c.p * c.odds * unit, 0);
     const cost = list.length * unit;
     const good = list.filter((c) => c.ev >= minEv).length;
+    $('v-buy-badge').textContent = anyReal && good ? good : '';  // 「買い目」タブに、期待値が基準以上の買い目の数
     const rows = list.map((c, i) => {
       const badges = c.nos.map((no) => wakuBadge((hinfo[no] || {}).waku || wakuOf(no, n), no)).join(c.ordered ? '<span class="arrow">→</span>' : '');
       return `<div class="aim-row ${c.real && c.ev >= minEv ? 'buy' : ''}">
@@ -2246,6 +2271,8 @@
   initLog();
   initSettings();
   initReview();
+  initSubtabs('p-views', 'p-main', KEY + '-pview');
+  initSubtabs('a-views', 'a-main', KEY + '-aview');
   renderLog();
   Sync.pull();
   renderLan();

@@ -390,7 +390,7 @@ tr.runs > td { background: var(--surface-2); padding: 6px 8px 10px; }
 .aim-foot { display: flex; align-items: center; gap: 8px; justify-content: space-between; margin-top: 8px; font-size: 12px; flex-wrap: wrap; }
 .aim-foot input { width: 64px; }
 .aim-record { font-size: 11px; color: var(--muted); background: var(--surface-2); border-radius: 8px; padding: 6px 8px; margin: 8px 0 0; }
-.predict-side .aim-foot label { margin-top: 0; flex-direction: row; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.aim .aim-foot label { margin-top: 0; flex-direction: row; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .aim-foot input.plain { width: 72px; border-color: var(--border); background: var(--surface); display: inline-block; }
 .upd { margin-left: 10px; border: 0; border-radius: 999px; padding: 5px 12px; font: inherit; font-size: 12px; font-weight: 700;
   background: var(--gold); color: #3a2a00; cursor: pointer; white-space: nowrap; }
@@ -539,3 +539,89 @@ tr.runs > td { background: var(--surface-2); padding: 6px 8px 10px; }
 .lan-help { margin-top: 8px; font-size: 12px; }
 .lan-help summary { cursor: pointer; color: var(--accent); font-weight: 600; }
 .lan-help ol { padding-left: 20px; line-height: 1.8; margin: 6px 0 0; }
+
+/* ===== 画面の中の切り替え（予想・分析） ===== */
+.subtabs { display: flex; gap: 6px; margin: 0 0 14px; }
+.subtabs button { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 6px;
+  border: 1px solid var(--border); background: var(--surface); color: var(--muted); border-radius: 12px;
+  padding: 10px 8px; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; box-shadow: var(--shadow); white-space: nowrap; }
+.subtabs button span { font-size: 16px; }
+.subtabs button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.sub-badge { background: var(--hot); color: #fff; border-radius: 999px; font-size: 11px; padding: 0 7px; line-height: 18px; }
+.sub-badge:empty { display: none; }
+#p-main > [data-view], #a-main > [data-view] { display: none; }
+#p-main[data-v="card"] > [data-view="card"], #p-main[data-v="pace"] > [data-view="pace"],
+#p-main[data-v="trend"] > [data-view="trend"], #p-main[data-v="buy"] > [data-view="buy"],
+#a-main[data-v="money"] > [data-view="money"], #a-main[data-v="review"] > [data-view="review"],
+#a-main[data-v="pros"] > [data-view="pros"] { display: block; }
+#a-main[data-v="money"] > .grid-2[data-view="money"] { display: grid; }
+
+/* 予想の設定（たたむ） */
+.settings-card > summary { list-style: none; cursor: pointer; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.settings-card > summary::-webkit-details-marker { display: none; }
+.settings-card > summary h2 { margin: 0; }
+.settings-card > summary::after { content: '▼'; margin-left: auto; font-size: 11px; color: var(--muted); }
+.settings-card[open] > summary::after { content: '▲'; }
+.settings-card[open] > summary { margin-bottom: 8px; }
+
+@media (max-width: 760px) {
+  .subtabs { gap: 4px; margin-bottom: 10px; }
+  .subtabs button { flex-direction: column; gap: 2px; padding: 7px 2px; font-size: 11px; border-radius: 10px; }
+  .subtabs button span { font-size: 18px; }
+  .sub-badge { position: absolute; transform: translate(18px, -14px); }
+  .subtabs button { position: relative; }
+}
+
+/* ===== 切り替えボタンをスクロールしても上に残す ===== */
+.subtabs { position: sticky; top: var(--hdr, 56px); z-index: 15; padding: 6px 0; margin-top: -6px; background: var(--bg); }
+
+/* ===== スマホ: レース選択とバナーを詰めて、1画面目に切り替えボタンまで入れる ===== */
+@media (max-width: 760px) {
+  .picker { display: grid; grid-template-columns: 128px minmax(0, 1fr) auto; gap: 6px 8px; padding: 10px 12px; align-items: center; }
+  .picker label:not(.check) { font-size: 0; gap: 0; }              /* 「開催日」「重賞」の見出しは省略 */
+  .picker label:not(.check) input, .picker label:not(.check) select { font-size: 13px; padding: 7px 8px; }
+  .picker .grow { grid-column: 2 / 3; }
+  .picker #f-fetch { grid-column: 3; padding: 8px 14px; }
+  .picker label.check { grid-column: 1 / 3; font-size: 11px; padding: 0; }
+  .picker .badge { grid-column: 1 / -1; font-size: 11px; padding: 0; }
+  .race-banner { padding: 12px 14px; border-radius: 14px; margin-bottom: 10px; }
+  .rb-main { gap: 10px; }
+  .rb-name { font-size: 19px; }
+  .grade { min-width: 34px; height: 34px; font-size: 13px; border-radius: 8px; }
+  .rb-chips { flex-wrap: nowrap; overflow-x: auto; margin-top: 8px; gap: 6px; scrollbar-width: none; }
+  .rb-chips .chip { white-space: nowrap; font-size: 11px; }
+}
+
+/* ===== スマホの出馬表: 推定勝率のバーと記録ボタンは省き、馬名・能力・単勝・期待値・印を1画面に ===== */
+@media (max-width: 760px) {
+  table.racecard .c-prob, table.racecard .c-act { display: none; }
+  table.racecard th, table.racecard td { padding: 7px 4px; }
+  table.racecard .c-abil .rating { display: none; }
+  table.racecard .c-abil .stars { font-size: 11px; }
+  table.racecard .hname { font-size: 14px; }
+  table.racecard .odds { font-size: 15px; }
+  table.racecard .marks { display: grid; grid-template-columns: repeat(3, 24px); gap: 2px; }
+  table.racecard .mark { width: 24px; height: 24px; font-size: 11px; padding: 0; }
+  table.racecard .move { display: block; margin: 2px 0 0; width: fit-content; }
+}
+@media (max-width: 760px) {
+  table.racecard .hsub .dots, table.racecard .hsub .style-chip { display: none; }
+  table.racecard .c-name { min-width: 0; max-width: 118px; }
+  table.racecard .hname { white-space: normal; word-break: break-all; line-height: 1.25; }
+  table.racecard .c-abil .stars { letter-spacing: -1px; }
+  table.racecard .ev-badge { font-size: 12px; padding: 2px 6px; }
+  table.racecard .kelly { font-size: 10px; }
+}
+@media (max-width: 760px) {
+  #p-main > .card[data-view="card"] { padding-left: 8px; padding-right: 8px; }
+  table.racecard .c-ban { width: 30px; }
+  table.racecard .c-ban .umaban { width: 26px; height: 26px; font-size: 13px; }
+  table.racecard .waku-tip { font-size: 9px; }
+  table.racecard .c-abil .stars { font-size: 9px; }
+  table.racecard .marks { grid-template-columns: repeat(3, 22px); }
+  table.racecard .mark { width: 22px; height: 22px; }
+}
+@media (max-width: 760px) {
+  table.racecard .marks { grid-template-columns: repeat(3, 20px); gap: 1px; }
+  table.racecard .mark { width: 20px; height: 20px; font-size: 10px; }
+}
