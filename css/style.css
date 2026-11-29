@@ -536,3 +536,6 @@ tr.runs > td { background: var(--surface-2); padding: 6px 8px 10px; }
 .pr-matrix td.pr-mk.hon { color: var(--hot); font-weight: 900; }
 .pr-matrix tr.p1 td:first-child, .pr-matrix tr.p1 td:nth-child(2) { color: #b8860b; font-weight: 700; }
 .pr-matrix tr.p2 td:first-child, .pr-matrix tr.p3 td:first-child { font-weight: 700; }
+.lan-help { margin-top: 8px; font-size: 12px; }
+.lan-help summary { cursor: pointer; color: var(--accent); font-weight: 600; }
+.lan-help ol { padding-left: 20px; line-height: 1.8; margin: 6px 0 0; }

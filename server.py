@@ -44,7 +44,7 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 # クラウドで動かすとき: KEIBA_CLOUD=1、データ（記録・保存ページ・学習結果）は KEIBA_DATA_DIR（永続ディスク）に置く
 CLOUD = os.environ.get("KEIBA_CLOUD") == "1"
 DATA_ROOT = os.environ.get("KEIBA_DATA_DIR") or ROOT
-APP_VERSION = "2026.11.28-d"
+APP_VERSION = "2026.11.29-a"
 
 # ---- アプリ内の更新（GitHubの公開リポジトリから最新版を取得）----
 UPDATE_REPO = "tokimori07/keiba"
@@ -1049,6 +1049,11 @@ def make_handler(provider):
             super().__init__(*a, directory=ROOT, **kw)
 
         def end_headers(self):
+            key = getattr(self, "_set_key_cookie", None)
+            if key:
+                secure = "; Secure" if self.headers.get("X-Forwarded-Proto") == "https" else ""
+                self.send_header("Set-Cookie", f"kn_key={key}; Max-Age=31536000; Path=/; SameSite=Lax; HttpOnly{secure}")
+                self._set_key_cookie = None
             # 画面のファイル（HTML/CSS/JS）をブラウザに覚えさせない → 更新後すぐ新しい画面になる
             if not self.path.startswith("/api/"):
                 self.send_header("Cache-Control", "no-cache")
@@ -1083,7 +1088,8 @@ def make_handler(provider):
         def _deny(self):
             body = ("<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'>"
                     "<body style='font-family:sans-serif;padding:24px;line-height:1.7'><h2>競馬ノート</h2>"
-                    "<p>このURLは使えません。Macの競馬ノートの「設定」タブ →「iPhoneで使う」のQRコードを、iPhoneのカメラで読み取って開いてください。</p>").encode()
+                    "<p>このURLは使えません。Macの競馬ノートの「設定」タブ →「iPhoneで使う」のQRコードを、iPhoneのカメラで読み取って開いてください。</p>"
+                    "<script>try{var k=localStorage.getItem('kn-key');if(k&&location.search.indexOf('key=')<0)location.replace('/?key='+encodeURIComponent(k));}catch(e){}</script>").encode()
             self.send_response(403)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
@@ -1132,20 +1138,19 @@ def make_handler(provider):
             q = {k: v[0] for k, v in urllib.parse.parse_qs(url.query).items()}
             if not self._authorized(q):
                 return self._deny()
-            if q.get("key") and not self._local() and not url.path.startswith("/api/"):  # 画面を開いたときは合言葉をCookieに保存して、URLから消す
-                self.send_response(302)
-                secure = "; Secure" if self.headers.get("X-Forwarded-Proto") == "https" else ""
-                self.send_header("Set-Cookie", f"kn_key={q['key']}; Max-Age=31536000; Path=/; SameSite=Lax; HttpOnly{secure}")
-                self.send_header("Location", url.path or "/")
-                self.end_headers()
-                return
+            if q.get("key") and not self._local() and not url.path.startswith("/api/"):
+                # 合言葉をCookieにも保存する。URLの ?key= は消さない
+                # （iPhoneのホーム画面アイコンはSafariとCookieが別なので、URLに合言葉が残っていないと開けない）
+                self._set_key_cookie = q["key"]
             if url.path == "/icons/icon-180.png":
                 return self._bytes(base64.b64decode(ICON_180), "image/png")
             if url.path == "/icons/icon-512.png":
                 return self._bytes(base64.b64decode(ICON_512), "image/png")
             if url.path == "/manifest.webmanifest":
                 return self._bytes(json.dumps({
-                    "name": "競馬ノート", "short_name": "競馬ノート", "start_url": "/", "display": "standalone",
+                    "name": "競馬ノート", "short_name": "競馬ノート",
+                    "start_url": "/" if self._local() else f"/?key={load_config()['key']}",  # ホーム画面から開くときも合言葉付きで
+                    "display": "standalone",
                     "background_color": "#f3f5f2", "theme_color": "#157347",
                     "icons": [{"src": "/icons/icon-180.png", "sizes": "180x180", "type": "image/png"},
                               {"src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png"}]},

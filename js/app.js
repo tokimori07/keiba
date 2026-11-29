@@ -1745,7 +1745,13 @@
         <li>iPhoneをMacと<b>同じWi-Fi</b>につなぐ</li>
         <li>iPhoneのカメラで下のQRコードを読み取り、表示されたリンクを開く</li>
         <li>Safariの共有ボタン →「<b>ホーム画面に追加</b>」でアプリのように使える</li></ol>
-      <p class="hint">Macが起動していて（スリープしていない）、競馬ノートが動いている間だけ使えます。馬券の記録・振り返り・設定はMacとiPhoneで自動で同期されます。初回、Macに「受信接続を許可しますか？」と出たら「許可」を押してください。</p>`;
+      <p class="hint">Macが起動していて（スリープしていない）、競馬ノートが動いている間だけ使えます。馬券の記録・振り返り・設定はMacとiPhoneで自動で同期されます。初回、Macに「受信接続を許可しますか？」と出たら「許可」を押してください。</p>
+      <details class="lan-help"><summary>iPhoneでつながらないとき</summary><ol>
+        <li><b>「このURLは使えません」と出る</b> → 古いホーム画面アイコンを削除し、QRコードを読み取り直して、開いた画面から「ホーム画面に追加」し直す</li>
+        <li><b>「サーバーに接続できません」と出る</b> → iPhoneがMacと同じWi-Fiか確認（モバイル通信・ゲスト用Wi-Fiでは不可）。Macがスリープしていないか確認</li>
+        <li><b>それでもつながらない</b> → Macの「システム設定」→「ネットワーク」→「ファイアウォール」→「オプション」で Python の受信接続を「許可」にする</li>
+        <li><b>QRの1つ目のURLでだめ</b> → 2つ目（〜.local のURL）をSafariに入力して試す</li>
+      </ol></details>`;
     if (!r.lan) {
       box.innerHTML = `<p>家のWi-Fiにつながっている iPhone から、このアプリを使えるようにします。</p>${steps}
         <button class="btn primary" id="lan-on">iPhoneから使えるようにする</button>`;
@@ -2227,6 +2233,9 @@
     }
     return { init };
   })();
+
+  // ---------- 合言葉を覚えておく（iPhoneのホーム画面アイコンから開き直したとき用）----------
+  try { const k = new URLSearchParams(location.search).get('key'); if (k) localStorage.setItem('kn-key', k); } catch (e) { /* 無視 */ }
 
   // ---------- 起動 ----------
   initPredict();
