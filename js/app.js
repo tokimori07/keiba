@@ -1772,6 +1772,7 @@
         <li>Safariの共有ボタン →「<b>ホーム画面に追加</b>」でアプリのように使える</li></ol>
       <p class="hint">Macが起動していて（スリープしていない）、競馬ノートが動いている間だけ使えます。馬券の記録・振り返り・設定はMacとiPhoneで自動で同期されます。初回、Macに「受信接続を許可しますか？」と出たら「許可」を押してください。</p>
       <details class="lan-help"><summary>iPhoneでつながらないとき</summary><ol>
+        <li><b>アイコンから開くと真っ白</b> → Macにつながっていません。古いアイコンを削除し、まずQRコードをSafariで開いて表示されるか確認（表示されたら、そこから「ホーム画面に追加」し直す）。Macがスリープしていないかも確認</li>
         <li><b>「このURLは使えません」と出る</b> → 古いホーム画面アイコンを削除し、QRコードを読み取り直して、開いた画面から「ホーム画面に追加」し直す</li>
         <li><b>「サーバーに接続できません」と出る</b> → iPhoneがMacと同じWi-Fiか確認（モバイル通信・ゲスト用Wi-Fiでは不可）。Macがスリープしていないか確認</li>
         <li><b>それでもつながらない</b> → Macの「システム設定」→「ネットワーク」→「ファイアウォール」→「オプション」で Python の受信接続を「許可」にする</li>
@@ -1788,7 +1789,7 @@
     box.innerHTML = `<div class="lan-grid">
         <div class="lan-qr" id="lan-qr">${url ? 'QRコードを作成中…' : ''}</div>
         <div>${steps}
-          ${r.urls.length ? `<p class="hint">QRが読めないときは、iPhoneのSafariで次のURLを開く:</p>${r.urls.map((u) => `<code class="lan-url">${esc(u)}</code>`).join('')}` : '<p class="neg">ネットワークのアドレスが見つかりません。Wi-Fiにつながっているか確認してください。</p>'}
+          ${r.urls.length ? `<p class="hint">QRコードは変わらない名前（〜.local）のURLです。開けないときは、iPhoneのSafariで次のURLを順に試してください（2つ目のIPアドレスは、ルーターの都合で変わることがあります）:</p>${r.urls.map((u) => `<code class="lan-url">${esc(u)}</code>`).join('')}` : '<p class="neg">ネットワークのアドレスが見つかりません。Wi-Fiにつながっているか確認してください。</p>'}
           <div class="btn-row" style="margin-top:10px"><button class="btn small" id="lan-renew" title="今までのiPhoneは読み取り直しが必要になります">合言葉を作り直す</button>
           <button class="btn small ghost" id="lan-off">iPhoneからの接続をやめる</button></div>
         </div></div>

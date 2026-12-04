@@ -44,7 +44,7 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 # クラウドで動かすとき: KEIBA_CLOUD=1、データ（記録・保存ページ・学習結果）は KEIBA_DATA_DIR（永続ディスク）に置く
 CLOUD = os.environ.get("KEIBA_CLOUD") == "1"
 DATA_ROOT = os.environ.get("KEIBA_DATA_DIR") or ROOT
-APP_VERSION = "2026.11.29-b"
+APP_VERSION = "2026.12.04-a"
 
 # ---- アプリ内の更新（GitHubの公開リポジトリから最新版を取得）----
 UPDATE_REPO = "tokimori07/keiba"
@@ -85,9 +85,23 @@ def save_config(cfg):
 
 
 def lan_addresses():
-    """このMacの家庭内ネットワークでのアドレス"""
+    """
+    このMacの家庭内ネットワークでのアドレス。変わらない「〜.local」の名前を先に、IPアドレスを後に返す
+    （IPアドレスはルーターが割り振り直すと変わり、iPhoneのホーム画面アイコンが開けなくなるため）
+    """
     import socket
+    import subprocess
     out = []
+    name = ""
+    try:  # Macの「ローカルホスト名」（システム設定 → 共有 で表示される名前）
+        name = subprocess.run(["scutil", "--get", "LocalHostName"], capture_output=True, text=True, timeout=3).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        name = ""
+    if not name:
+        host = socket.gethostname() or ""
+        name = host[:-6] if host.endswith(".local") else host.split(".")[0]
+    if name and name.lower() != "localhost":
+        out.append(name + ".local")
     try:
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         s.connect(("10.255.255.255", 1))  # 実際には送信しない（経路から自分のIPを知るだけ）
@@ -95,55 +109,7 @@ def lan_addresses():
         s.close()
     except OSError:
         pass
-    host = socket.gethostname()
-    if host:
-        out.append(host if host.endswith(".local") else host.split(".")[0] + ".local")
     return [a for a in out if a and not a.startswith("127.")]
-
-
-def push_to_cloud(link, state, model):
-    """MacのデータをクラウドのURL（合言葉付き）へ送る。クラウド側の記録とはまとめる（同じ記録は上書きしない）"""
-    u = urllib.parse.urlparse(link.strip())
-    key = urllib.parse.parse_qs(u.query).get("key", [""])[0]
-    if u.scheme not in ("http", "https") or not u.netloc or not key:
-        raise ValueError("クラウドの画面の「他の端末で開く」URL（?key=… 付き）を貼り付けてください")
-    base = f"{u.scheme}://{u.netloc}"
-    def call(path, data=None):
-        req = urllib.request.Request(f"{base}{path}?key={urllib.parse.quote(key)}", method="POST" if data is not None else "GET",
-                                     data=json.dumps(data, ensure_ascii=False).encode() if data is not None else None,
-                                     headers={"Content-Type": "application/json", "User-Agent": "keiba-note"})
-        def parse(raw):
-            try:
-                return json.loads(raw or b"{}")
-            except ValueError:
-                return {}
-        try:
-            with urllib.request.urlopen(req, timeout=60) as res:
-                return res.status, parse(res.read())
-        except urllib.error.HTTPError as e:
-            if e.code == 403:
-                raise ValueError("合言葉が違います（クラウドの設定画面のURLをそのまま貼り付けてください）")
-            return e.code, parse(e.read())
-    mine = (state or {}).get("data") or {}
-    sent = 0
-    for _ in range(3):
-        code, cur = call("/api/state")
-        if code != 200:
-            raise ValueError("クラウドに接続できません（URLと合言葉を確認）")
-        theirs = cur.get("data") or {}
-        deleted = {**theirs.get("deleted", {}), **mine.get("deleted", {})}
-        bets = {b["id"]: b for b in theirs.get("bets", []) + mine.get("bets", []) if b.get("id") and b["id"] not in deleted}
-        merged = {"bets": list(bets.values()), "preds": {**mine.get("preds", {}), **theirs.get("preds", {})},
-                  "settings": theirs.get("settings") or mine.get("settings") or {}, "deleted": deleted}
-        code, _ = call("/api/state", {"rev": cur.get("rev", 0), "data": merged})
-        if code == 200:
-            sent = len(merged["bets"])
-            break
-    else:
-        raise ValueError("クラウド側で同時に保存が行われています。少し待ってやり直してください")
-    if model:
-        call("/api/model", model)
-    return {"ok": True, "bets": sent, "model": bool(model)}
 
 
 class ProsStore:
